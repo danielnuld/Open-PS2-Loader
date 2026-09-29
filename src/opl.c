@@ -956,6 +956,11 @@ static void _loadConfig()
             configGetInt(configOPL, CONFIG_OPL_ENABLE_ILINK, &gEnableILK);
             configGetInt(configOPL, CONFIG_OPL_ENABLE_MX4SIO, &gEnableMX4SIO);
             configGetInt(configOPL, CONFIG_OPL_ENABLE_BDMHDD, &gEnableBdmHDD);
+            // Both drive the same ATA disk, and Settings never lets both be on
+            // (gui.c). Now that HDD defaults to manual, a config that turns on
+            // BDM HDD without naming hdd_mode would otherwise get both.
+            if (gEnableBdmHDD)
+                gHDDStartMode = START_MODE_DISABLED;
             configGetInt(configOPL, CONFIG_OPL_SFX, &gEnableSFX);
             configGetInt(configOPL, CONFIG_OPL_BOOT_SND, &gEnableBootSND);
             configGetInt(configOPL, CONFIG_OPL_BGM, &gEnableBGM);
@@ -1761,9 +1766,12 @@ static void setDefaults(void)
     gYSensitivity = 1;
 
     gBDMStartMode = START_MODE_DISABLED;
-    gHDDStartMode = START_MODE_DISABLED;
-    gETHStartMode = START_MODE_DISABLED;
-    gAPPStartMode = START_MODE_DISABLED;
+    // Manual, not disabled: the source shows up as a (dimmed) tab without
+    // starting anything until the user presses X on it. conf_opl.cfg always
+    // stores these keys, so this only changes a fresh install.
+    gHDDStartMode = START_MODE_MANUAL;
+    gETHStartMode = START_MODE_MANUAL;
+    gAPPStartMode = START_MODE_MANUAL;
 
     gEnableILK = 0;
     gEnableMX4SIO = 0;

@@ -113,6 +113,8 @@ void rmDrawPixmapBlend(GSTEXTURE *txt, int x, int y, short aligned, int w, int h
 /** Vertical gradient rectangle. One gouraud quad, so it costs the same as a
  * flat one -- the GS interpolates the colour across the vertices for free. */
 void rmDrawRectGradient(int x, int y, int w, int h, u64 colorTop, u64 colorBottom);
+/// One colour per corner, Gouraud-shaded: a cheap stand-in for a radial glow.
+void rmDrawRectGradient4(int x, int y, int w, int h, u64 topLeft, u64 topRight, u64 bottomLeft, u64 bottomRight);
 
 /** Draws a frosted-glass panel: the blurred backdrop showing through, with a
  * translucent tint composited on top.

@@ -57,6 +57,7 @@ enum ELEM_ATTRIBUTE_TYPE {
     ELEM_TYPE_CARD_SHELF,
     ELEM_TYPE_COVER_WALLPAPER,
     ELEM_TYPE_ITEM_TITLE,
+    ELEM_TYPE_SOURCE_TABS,
     ELEM_TYPE_COUNT
 };
 
@@ -89,7 +90,8 @@ static const char *elementsType[ELEM_TYPE_COUNT] = {
     "FrostedPanel",
     "CardShelf",
     "CoverWallpaper",
-    "ItemTitle"};
+    "ItemTitle",
+    "SourceTabs"};
 
 // Common functions for Text ////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1116,6 +1118,80 @@ static void drawItemTitle(struct menu_list *menu, struct submenu_list *item, con
         fntRenderString(elem->font, elem->posX, elem->posY, elem->aligned, 0, 0, submenuItemGetText(&item->item), elem->color);
 }
 
+// SourceTabs ///////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/* MenuText names only the active source; this lays ALL of them out as a row of
+   tabs -- every BDM device, HDD, network, apps -- in the order up/down walks
+   them, the active one on the hover_color bar. A source in manual mode that
+   has not been started yet (support->enabled == 0) is dimmed. When the row
+   does not fit in _width, the inactive tabs drop their label and keep the icon. */
+
+#define TAB_ICON 20
+#define TAB_PAD  6
+#define TAB_GAP  4
+
+// Halves RGB and keeps alpha. Below the GS neutral (0x80) that reads as dimmer.
+static u64 dimColor(u64 c)
+{
+    return (c & ~0xFFFFFFULL) | ((c & 0xFEFEFEULL) >> 1);
+}
+
+static int tabWidth(struct menu_list *m, int font, int withLabel)
+{
+    int w = TAB_PAD * 2 + TAB_ICON;
+    if (withLabel)
+        w += TAB_PAD + fntCalcDimensions(font, menuItemGetText(m->item));
+    return w;
+}
+
+static void drawSourceTabs(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem)
+{
+    struct menu_list *first = menu, *m;
+    int full = 0, compact = 0;
+
+    while (first->prev)
+        first = first->prev;
+
+    for (m = first; m; m = m->next) {
+        if (!m->item->visible)
+            continue;
+        full += tabWidth(m, elem->font, 1) + TAB_GAP;
+        compact += tabWidth(m, elem->font, m == menu) + TAB_GAP;
+    }
+
+    int labels = full <= elem->width;
+    int x = elem->posX;
+    int y = elem->posY; // vertical centre of the row
+    if (elem->aligned & ALIGN_HCENTER)
+        x -= (labels ? full : compact) >> 1;
+    if (!(elem->aligned & ALIGN_VCENTER))
+        y += elem->height >> 1;
+
+    for (m = first; m; m = m->next) {
+        if (!m->item->visible)
+            continue;
+
+        int sel = m == menu;
+        int label = labels || sel;
+        int w = tabWidth(m, elem->font, label);
+        item_list_t *support = m->item->userdata;
+        u64 col = sel ? gTheme->selTextColor : elem->color;
+
+        if (!sel && support && !support->enabled)
+            col = dimColor(col);
+        if (sel)
+            rmDrawRect(x, y - (elem->height >> 1), w, elem->height, gTheme->hasHoverColor ? gTheme->hoverColor : gColDarker);
+
+        GSTEXTURE *icon = thmGetTexture(m->item->icon_id);
+        if (icon && icon->Mem)
+            rmDrawPixmap(icon, x + TAB_PAD, y, ALIGN_VCENTER, TAB_ICON, TAB_ICON, SCALING_RATIO, col);
+        if (label)
+            fntRenderString(elem->font, x + TAB_PAD * 2 + TAB_ICON, y, ALIGN_VCENTER, 0, 0, menuItemGetText(m->item), col);
+
+        x += w + TAB_GAP;
+    }
+}
+
 // CardShelf ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #define SHELF_MAX_CARDS 16
@@ -1321,9 +1397,81 @@ typedef struct
 
     int blur; //!< run the whole backdrop through the blur chain
 
+    /* _gradient=1: instead of the art itself, paint a four-corner gradient in
+       the cover's dominant colour. accentTex caches which texture accent[] was
+       measured from, so the pixel scan runs once per cover, not per frame. */
+    int gradient;
+    GSTEXTURE *accentTex;
+    float accent[3];
+    float accentPrev[3];
+
     u64 veilTop;
     u64 veilBottom;
 } cover_wallpaper_t;
+
+/* The colour a cover "reads as". A plain average of a cover is mud -- the
+   white logo, black borders and skin tones pull it to grey -- so every sample
+   is weighted by its chroma (max - min channel): vivid pixels decide, neutral
+   ones barely count. Every 4th pixel of the 128x192 tile is plenty. */
+static void coverAccent(GSTEXTURE *tex, float out[3])
+{
+    float sum[3] = {0, 0, 0}, wsum = 0;
+    int n = tex->Width * tex->Height;
+    int bpp = tex->PSM == GS_PSM_CT16 ? 2 : tex->PSM == GS_PSM_CT24 ? 3 : tex->PSM == GS_PSM_CT32 ? 4 : 0;
+
+    out[0] = out[1] = out[2] = 40; // palettised or unknown: a neutral slate
+    if (!bpp)
+        return;
+
+    for (int i = 0; i < n; i += 4) {
+        const u8 *p = (const u8 *)tex->Mem + i * bpp;
+        int r, g, b;
+        if (bpp == 2) {
+            u16 c = p[0] | (p[1] << 8);
+            r = (c & 0x1f) << 3;
+            g = ((c >> 5) & 0x1f) << 3;
+            b = ((c >> 10) & 0x1f) << 3;
+        } else {
+            r = p[0];
+            g = p[1];
+            b = p[2];
+        }
+        int mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        int mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        float w = (float)(mx - mn) + 1.0f;
+        sum[0] += r * w;
+        sum[1] += g * w;
+        sum[2] += b * w;
+        wsum += w;
+    }
+
+    // Normalise so the brightest channel lands at 200: same hue, always vivid.
+    float r = sum[0] / wsum, g = sum[1] / wsum, b = sum[2] / wsum;
+    float mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    float k = mx > 1.0f ? 200.0f / mx : 0.0f;
+    out[0] = r * k;
+    out[1] = g * k;
+    out[2] = b * k;
+}
+
+static u64 accentScaled(const float c[3], float s)
+{
+    return GS_SETREG_RGBA((u8)(c[0] * s), (u8)(c[1] * s), (u8)(c[2] * s), 0x80);
+}
+
+/* The prototype's backdrop: a glow in the top right fading to near black in
+   the bottom left. A Gouraud quad with one colour per corner gets close enough
+   to a radial gradient at 640x480, and costs a single primitive. */
+static void drawAccentGradient(cover_wallpaper_t *wp, float t)
+{
+    float c[3];
+    for (int i = 0; i < 3; i++)
+        c[i] = wp->accentPrev[i] + (wp->accent[i] - wp->accentPrev[i]) * t;
+
+    rmDrawRectGradient4(0, 0, screenWidth, screenHeight,
+                        accentScaled(c, 0.45f), accentScaled(c, 1.0f),
+                        accentScaled(c, 0.08f), accentScaled(c, 0.30f));
+}
 
 static void drawCoverWallpaper(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem)
 {
@@ -1346,7 +1494,15 @@ static void drawCoverWallpaper(struct menu_list *menu, struct submenu_list *item
 
     wp->fade = uiAdvance(wp->fade, wp->fadeTime, uiAnimDelta());
 
-    if (wp->fade >= 1.0f) {
+    if (wp->gradient) {
+        // Measure the new cover once; the crossfade then eases between colours.
+        if (wp->current && wp->current != wp->accentTex) {
+            memcpy(wp->accentPrev, wp->accent, sizeof(wp->accent));
+            coverAccent(wp->current, wp->accent);
+            wp->accentTex = wp->current;
+        }
+        drawAccentGradient(wp, wp->fade >= 1.0f ? 1.0f : uiEaseInOutCubic(wp->fade));
+    } else if (wp->fade >= 1.0f) {
         /* Steady state, which is nearly every frame. No crossfade is in flight,
            so the outgoing layer would be painted over in full: drawing it is a
            whole screen of fill thrown away. Fill is the GS budget that actually
@@ -1417,6 +1573,9 @@ static void initCoverWallpaper(const char *themePath, config_set_t *themeConfig,
     wp->current = NULL;
     wp->prev = NULL;
     wp->fade = 1.0f;
+    wp->accentTex = NULL;
+    wp->accent[0] = wp->accent[1] = wp->accent[2] = 40;
+    memcpy(wp->accentPrev, wp->accent, sizeof(wp->accent));
 
     int fadeMs = 350;
     snprintf(elemProp, sizeof(elemProp), "%s_fade_ms", name);
@@ -1458,6 +1617,15 @@ static void initCoverWallpaper(const char *themePath, config_set_t *themeConfig,
        cover has to be stretched ~5x to fill the screen and the blur is what
        hides that. Either way the theme can override it. */
     wp->blur = strcmp(pattern, "COV") ? 0 : 1;
+
+    /* A gradient is already as smooth as it gets: nothing for the blur to hide,
+       so it defaults off with it. */
+    wp->gradient = 0;
+    snprintf(elemProp, sizeof(elemProp), "%s_gradient", name);
+    configGetInt(themeConfig, elemProp, &wp->gradient);
+    if (wp->gradient)
+        wp->blur = 0;
+
     snprintf(elemProp, sizeof(elemProp), "%s_blur", name);
     configGetInt(themeConfig, elemProp, &wp->blur);
 
@@ -1562,6 +1730,9 @@ static int addGUIElem(const char *themePath, config_set_t *themeConfig, theme_t 
             } else if (!strcmp(elementsType[ELEM_TYPE_ITEM_TITLE], type)) {
                 elem = initBasic(themePath, themeConfig, theme, name, ELEM_TYPE_ITEM_TITLE, 0, 0, ALIGN_CENTER, DIM_UNDEF, DIM_UNDEF, SCALING_RATIO, theme->textColor, theme->fonts[0]);
                 elem->drawElem = &drawItemTitle;
+            } else if (!strcmp(elementsType[ELEM_TYPE_SOURCE_TABS], type)) {
+                elem = initBasic(themePath, themeConfig, theme, name, ELEM_TYPE_SOURCE_TABS, screenWidth >> 1, 22, ALIGN_CENTER, 600, 28, SCALING_RATIO, theme->textColor, theme->fonts[0]);
+                elem->drawElem = &drawSourceTabs;
             } else if (!strcmp(elementsType[ELEM_TYPE_CARD_SHELF], type)) {
                 elem = initBasic(themePath, themeConfig, theme, name, ELEM_TYPE_CARD_SHELF, 40, 180, ALIGN_NONE, 560, 240, SCALING_NONE, theme->textColor, theme->fonts[0]);
                 initCardShelf(themePath, themeConfig, theme, elem, name);

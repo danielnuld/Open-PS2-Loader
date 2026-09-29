@@ -430,7 +430,7 @@ void rmDrawPixmapBlend(GSTEXTURE *txt, int x, int y, short aligned, int w, int h
 /* Vertical gradient. One gouraud quad: the GS interpolates the colour across
    the vertices for free, so a veil that fades out costs exactly as much as a
    flat rectangle. Drawn as a strip -- UL, UR, LL, LR. */
-void rmDrawRectGradient(int x, int y, int w, int h, u64 colorTop, u64 colorBottom)
+void rmDrawRectGradient4(int x, int y, int w, int h, u64 topLeft, u64 topRight, u64 bottomLeft, u64 bottomRight)
 {
     float fx = X_SCALE(x) + fRenderXOff;
     float fy = Y_SCALE(y) + fRenderYOff;
@@ -443,8 +443,13 @@ void rmDrawRectGradient(int x, int y, int w, int h, u64 colorTop, u64 colorBotto
                             fx + fw, fy,
                             fx, fy + fh,
                             fx + fw, fy + fh,
-                            order, colorTop, colorTop, colorBottom, colorBottom);
+                            order, topLeft, topRight, bottomLeft, bottomRight);
     order++;
+}
+
+void rmDrawRectGradient(int x, int y, int w, int h, u64 colorTop, u64 colorBottom)
+{
+    rmDrawRectGradient4(x, y, w, h, colorTop, colorTop, colorBottom, colorBottom);
 }
 
 void rmDrawFrosted(int x, int y, int w, int h, u64 tint)
