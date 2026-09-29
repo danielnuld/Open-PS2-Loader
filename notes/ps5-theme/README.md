@@ -1,16 +1,42 @@
 # PS5 theme — reference captures
 
-Framebuffer captures from PCSX2, taken with its own screenshot function, so
+Framebuffer captures from PCSX2, taken with its own screenshot function (F8), so
 they are the exact 640x480 output rather than a photo of a window.
 
-The art is a real OPL art pack (Tekken 4 / Tekken 5): per-game `_BG` backdrop,
-`_LGO` logo and `_COV` covers.
+The art comes from the OPL Manager art database
+([Luden02/psx-ps2-opl-art-database](https://github.com/Luden02/psx-ps2-opl-art-database)):
+per-game `_BG`, `_LGO`, `_COV`, `_ICO`, `_SCR` and `_SCR2`, for 17 NTSC-U titles.
+The games are empty ISOs named `SERIAL.Title.iso`: OPL lists them and finds
+their art by serial, but they do not boot. The `.cfg` metadata (genre, year,
+rating...) was written for the test; Tekken 5 is left without one on purpose.
+
+## Two backdrop variants
+
+The theme ships the **gradient** variant. The **arte** variant is the same
+folder with the four `main0_*` lines and `main1_enabled` changed, as
+`conf_theme.cfg` documents.
 
 | File | What it shows |
 |---|---|
-| `main-screen.png` | The theme as it ships. Title centred at the top in Titillium, the focused game's logo below it, and the card shelf centred on the focus — the focused cover grows, rises and stays at full brightness while the others dim. Everything sits on the game's own backdrop, behind full-screen glass. |
-| `sharp-backdrop-rejected.png` | An alternative that was tried and **rejected**: the glass as a band from y=190 down, to leave the backdrop sharp in the upper half. It leaves a hard horizontal seam across the art, which reads worse than blurring the whole thing. Kept as a record so nobody re-proposes it. |
+| `main-screen.png` | Gradient variant, Dragon Quest VIII focused. The backdrop is a four-corner gradient in the cover's dominant colour (chroma-weighted average of the 128x192 cover tile). Source tabs on top: USB active on the hover bar, ETH / HDD / Apps dimmed because they are in manual mode and not started. |
+| `gradient-main-ffx.png` | Same, Final Fantasy X: the backdrop turns blue. |
+| `gradient-info.png` | The game detail page (square): sharp `_BG`, logo, genre / year / developer, rating, players, cover, description on a frosted band, screenshots and format / media / video tags. |
+| `overview-gradient.png` | Nine frames of the gradient variant: six games in a row and two detail pages. |
+| `arte-main-dq8.png` | Arte variant: the game's `_BG` blurred behind full-screen glass. |
+| `arte-info.png` | Detail page, identical in both variants. |
+| `overview-arte.png` | The same nine frames in the arte variant. |
+| `sharp-backdrop-rejected.png` | An older alternative that was **rejected**: glass as a band from y=190 down. It leaves a hard seam across the art. Kept so nobody re-proposes it. |
 
-Both were captured with `make DEBUG=1`, which is why the VRAM and fps overlay is
-visible in the corner. `1632 KiB TEXMAN` is the pool after the blur chain has
-claimed its 224 KiB.
+Known weak spot: on very bright `_BG` art (arte variant) the dimmed tabs are hard
+to read.
+
+## Test bench
+
+- PCSX2 does **not** emulate the DEV9 HDD for OPL, but it does emulate a USB
+  mass-storage stick: `[USB1] Type = Msd`, `Msd_ImagePathMsd = <image>`. The
+  image is a raw disk, MBR + one FAT32 partition with `DVD/ ART/ CFG/`.
+- PCSX2's memory cards start unformatted. `mymcplus` formats one and puts
+  `OPL/conf_opl.cfg` and the themes (`OPL/thm_PS5/`) on it, so OPL boots
+  already configured and finds the theme without any device.
+- Games cannot be launched under PCSX2 (the IOP reset stalls); it is good for
+  the UI only.
