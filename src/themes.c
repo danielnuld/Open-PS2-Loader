@@ -565,6 +565,19 @@ static GSTEXTURE *getGameImageTexture(image_cache_t *cache, void *support, struc
     return NULL;
 }
 
+static GSTEXTURE *gLastWallpaperTex = NULL;
+static GSTEXTURE *gLastGameLogoTex = NULL;
+
+GSTEXTURE *thmGetLastWallpaper(void)
+{
+    return (gLastWallpaperTex && gLastWallpaperTex->Mem) ? gLastWallpaperTex : NULL;
+}
+
+GSTEXTURE *thmGetLastGameLogo(void)
+{
+    return (gLastGameLogoTex && gLastGameLogoTex->Mem) ? gLastGameLogoTex : NULL;
+}
+
 static void drawGameImage(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem)
 {
     mutable_image_t *gameImage = (mutable_image_t *)elem->extended;
@@ -578,6 +591,8 @@ static void drawGameImage(struct menu_list *menu, struct submenu_list *item, con
                     guiDrawBGPlasma();
                 return;
             }
+        } else if (gameImage->cache && gameImage->cache->suffix && !strcmp(gameImage->cache->suffix, "LGO")) {
+            gLastGameLogoTex = texture;
         }
 
         if (gameImage->overlayTexture) {
@@ -1338,11 +1353,16 @@ static void drawCoverWallpaper(struct menu_list *menu, struct submenu_list *item
     }
 
     // Focus moved, or the art just finished loading: start a crossfade.
-    if (cover != wp->current) {
+    // Keep the previous wallpaper visible while the new one streams from USB
+    // instead of fading to black when cover is NULL.
+    if (cover && cover != wp->current) {
         wp->prev = wp->current;
         wp->current = cover;
         wp->fade = 0.0f;
     }
+
+    if (wp->current && wp->current->Mem)
+        gLastWallpaperTex = wp->current;
 
     wp->fade = uiAdvance(wp->fade, wp->fadeTime, uiAnimDelta());
 
@@ -2016,6 +2036,9 @@ char *thmGetFilePath(int themeID)
 
 void thmEnd(void)
 {
+    gLastWallpaperTex = NULL;
+    gLastGameLogoTex = NULL;
+
     thmFree(gTheme);
 
     int i = 0;

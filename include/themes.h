@@ -147,6 +147,8 @@ void thmReloadScreenExtents(void);
 int thmAddElements(char *path, const char *separator, int forceRefresh);
 const char *thmGetValue(void);
 GSTEXTURE *thmGetTexture(unsigned int id);
+GSTEXTURE *thmGetLastWallpaper(void);
+GSTEXTURE *thmGetLastGameLogo(void);
 void thmEnd(void);
 
 // Indices are shifted in GUI, as we add the internal default theme at 0

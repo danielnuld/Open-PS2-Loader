@@ -81,6 +81,9 @@ void guiIntroLoop();
 /** invokes the main loop */
 void guiMainLoop();
 
+/** renders the launching game's logo and loading spinner before deinit */
+void guiShowGameLaunchSplash(void);
+
 /** Hooks a single per-frame callback */
 void guiSetFrameHook(gui_callback_t cback);
 

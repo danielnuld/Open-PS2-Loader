@@ -956,14 +956,14 @@ void menuRenderMain(void)
 
 void menuHandleInputMain()
 {
-    /* A CardShelf lays the games out along X, so left/right has to walk the
-       games and up/down change device page -- the opposite of the vertical
-       list. Reading the axes through these two pointers keeps the rest of the
-       handler identical for both layouts. */
+    /* A CardShelf lays the games out along X: all four D-pad directions
+       walk the games (left/up = previous, right/down = next) and device
+       page switching on up/down is disabled so the screen never blanks out
+       on empty device pages. */
     void (*walkItems)(void) = gTheme->horizontalItems ? &menuNextV : &menuNextH;
     void (*walkItemsBack)(void) = gTheme->horizontalItems ? &menuPrevV : &menuPrevH;
-    void (*walkPages)(void) = gTheme->horizontalItems ? &menuNextH : &menuNextV;
-    void (*walkPagesBack)(void) = gTheme->horizontalItems ? &menuPrevH : &menuPrevV;
+    void (*walkPages)(void) = gTheme->horizontalItems ? &menuNextV : &menuNextV;
+    void (*walkPagesBack)(void) = gTheme->horizontalItems ? &menuPrevV : &menuPrevV;
 
     if (getKey(KEY_LEFT)) {
         walkItemsBack();

@@ -25,6 +25,7 @@
 #include "include/guigame.h"
 
 #include <limits.h>
+#include <math.h>
 #include <stdlib.h>
 #include <libvux.h>
 
@@ -1108,13 +1109,131 @@ static void guiDrawBusy(int alpha)
 
 static void guiRenderGreeting(int alpha)
 {
-    u64 mycolor = GS_SETREG_RGBA(0x1C, 0x1C, 0x1C, alpha);
-    rmDrawRect(0, 0, screenWidth, screenHeight, mycolor);
+    static int introFrame = 0;
+    introFrame++;
 
+    const float t = (float)introFrame * 0.045f;
+    // Smooth fade-in over first 24 frames, modulated by outer fade-out alpha
+    int inAlpha = introFrame * 6;
+    if (inAlpha > 0x80)
+        inAlpha = 0x80;
+    int effAlpha = (alpha * inAlpha) >> 7;
+
+    // 1. Deep PS2 midnight-blue cosmic gradient backdrop
+    rmDrawRectGradient(
+        0, 0, screenWidth, screenHeight,
+        GS_SETREG_RGBA(0x02, 0x05, 0x14, alpha),
+        GS_SETREG_RGBA(0x07, 0x16, 0x3A, alpha));
+
+    // 2. Iconic PS2-style translucent vertical crystal towers
+    static const int towerX[7] = {96, 168, 240, 320, 400, 472, 544};
+    static const int towerW[7] = {28, 36, 44, 52, 44, 36, 28};
+    static const int towerH[7] = {150, 210, 260, 300, 260, 210, 150};
+    for (int i = 0; i < 7; i++) {
+        float wave = sinf(t * 1.15f + (float)i * 0.75f);
+        int h = towerH[i] + (int)(wave * 24.0f);
+        int y = (screenHeight - h) >> 1;
+        int aTop = (effAlpha * (14 + (i == 3 ? 10 : 0))) >> 7;
+        int aBot = (effAlpha * 4) >> 7;
+        rmDrawRectGradient(
+            towerX[i] - (towerW[i] >> 1), y, towerW[i], h,
+            GS_SETREG_RGBA(0x18, 0x4E, 0xD8, aTop),
+            GS_SETREG_RGBA(0x06, 0x14, 0x40, aBot));
+        // Thin bright top cap on each crystal pillar
+        rmDrawRect(
+            towerX[i] - (towerW[i] >> 1), y, towerW[i], 2,
+            GS_SETREG_RGBA(0x50, 0x98, 0xFF, (effAlpha * 28) >> 7));
+    }
+
+    // 3. Seven orbiting PS2 blue/cyan light orbs
+    const float cx = (float)(screenWidth >> 1);
+    const float cy = (float)(screenHeight >> 1);
+    for (int i = 0; i < 7; i++) {
+        float angle = t * (1.25f + (float)(i % 3) * 0.18f) + (float)i * 0.8975979f;
+        float rx = 115.0f + 55.0f * sinf(t * 0.7f + (float)i);
+        float ry = 42.0f + 22.0f * cosf(t * 0.6f + (float)i * 1.3f);
+        int ox = (int)(cx + cosf(angle) * rx);
+        int oy = (int)(cy + sinf(angle) * ry);
+        int haloA = (effAlpha * 22) >> 7;
+        int midA = (effAlpha * 48) >> 7;
+        int coreA = (effAlpha * 96) >> 7;
+        rmDrawRect(ox - 12, oy - 12, 24, 24, GS_SETREG_RGBA(0x18, 0x58, 0xF0, haloA));
+        rmDrawRect(ox - 6, oy - 6, 12, 12, GS_SETREG_RGBA(0x40, 0xA0, 0xFF, midA));
+        rmDrawRect(ox - 3, oy - 3, 6, 6, GS_SETREG_RGBA(0xB8, 0xE8, 0xFF, coreA));
+    }
+
+    // 4. Centered logo + sleek horizontal PS2 light accent
     GSTEXTURE *logo = thmGetTexture(LOGO_PICTURE);
     if (logo) {
-        mycolor = GS_SETREG_RGBA(0x80, 0x80, 0x80, alpha);
-        rmDrawPixmap(logo, screenWidth >> 1, gTheme->usedHeight >> 1, ALIGN_CENTER, logo->Width, logo->Height, SCALING_RATIO, mycolor);
+        u64 mycolor = GS_SETREG_RGBA(0x80, 0x80, 0x80, effAlpha);
+        rmDrawPixmap(logo, screenWidth >> 1, (gTheme->usedHeight >> 1) - 8, ALIGN_CENTER, logo->Width, logo->Height, SCALING_RATIO, mycolor);
+    }
+
+    int barW = (int)(180.0f + 40.0f * sinf(t * 1.4f));
+    rmDrawRect(
+        (screenWidth - barW) >> 1, (screenHeight >> 1) + 64, barW, 2,
+        GS_SETREG_RGBA(0x38, 0x88, 0xFF, (effAlpha * 72) >> 7));
+}
+
+void guiShowGameLaunchSplash(void)
+{
+    GSTEXTURE *bg = thmGetLastWallpaper();
+    GSTEXTURE *logo = thmGetLastGameLogo();
+    const int totalFrames = 42;
+
+    for (int f = 0; f < totalFrames; f++) {
+        guiStartFrame();
+
+        // Dark backdrop or dimmed launching game wallpaper
+        if (bg && bg->Mem) {
+            rmDrawPixmap(bg, 0, 0, ALIGN_NONE, screenWidth, screenHeight, SCALING_NONE, gDefaultCol);
+            rmDrawRectGradient(
+                0, 0, screenWidth, screenHeight,
+                GS_SETREG_RGBA(0x04, 0x08, 0x16, 0x54),
+                GS_SETREG_RGBA(0x02, 0x04, 0x0C, 0x70));
+        } else {
+            rmDrawRectGradient(
+                0, 0, screenWidth, screenHeight,
+                GS_SETREG_RGBA(0x05, 0x0A, 0x1A, 0x80),
+                GS_SETREG_RGBA(0x02, 0x04, 0x0B, 0x80));
+        }
+
+        // Smooth fade-in for the launching game's logo
+        int logoAlpha = (f < 12) ? ((f + 1) * 0x80) / 12 : 0x80;
+        if (logo && logo->Mem) {
+            u64 col = GS_SETREG_RGBA(0x80, 0x80, 0x80, logoAlpha);
+            rmDrawPixmap(logo, screenWidth >> 1, (screenHeight >> 1) - 20, ALIGN_CENTER, logo->Width, logo->Height, SCALING_NONE, col);
+        } else {
+            GSTEXTURE *fallback = thmGetTexture(LOGO_PICTURE);
+            if (fallback) {
+                u64 col = GS_SETREG_RGBA(0x80, 0x80, 0x80, logoAlpha);
+                rmDrawPixmap(fallback, screenWidth >> 1, (screenHeight >> 1) - 20, ALIGN_CENTER, fallback->Width, fallback->Height, SCALING_RATIO, col);
+            }
+        }
+
+        // Loading spinner directly underneath the logo
+        const int spinX = screenWidth >> 1;
+        const int spinY = (screenHeight >> 1) + 78;
+        if (gTheme && gTheme->loadingIconCount > 0) {
+            GSTEXTURE *spin = thmGetTexture(LOAD0_ICON + ((f >> 1) % gTheme->loadingIconCount));
+            if (spin) {
+                rmDrawPixmap(spin, spinX, spinY, ALIGN_CENTER, spin->Width, spin->Height, SCALING_RATIO,
+                             GS_SETREG_RGBA(0x80, 0x80, 0x80, logoAlpha));
+            }
+        } else {
+            // Fallback 8-dot circular loading ring
+            const int active = (f >> 1) & 7;
+            for (int i = 0; i < 8; i++) {
+                float a = (float)i * 0.78539816f;
+                int dx = spinX + (int)(cosf(a) * 14.0f);
+                int dy = spinY + (int)(sinf(a) * 14.0f);
+                int dist = (active - i) & 7;
+                int dotA = (dist == 0) ? 0x80 : (dist == 1) ? 0x58 : (dist == 2) ? 0x38 : 0x1A;
+                rmDrawRect(dx - 2, dy - 2, 5, 5, GS_SETREG_RGBA(0x60, 0xB0, 0xFF, (dotA * logoAlpha) >> 7));
+            }
+        }
+
+        guiEndFrame();
     }
 }
 
@@ -1588,12 +1707,16 @@ static void guiShow()
 void guiIntroLoop(void)
 {
     int greetingAlpha = 0x80;
+    int introMinFrames = 90;
     const int fadeFrameCount = 0x80 / 2;
     const int fadeDuration = (fadeFrameCount * 1000) / 55; // Average between 50 and 60 fps
     clock_t tFadeDelayEnd = 0;
 
     while (!endIntro) {
         guiStartFrame();
+
+        if (introMinFrames > 0)
+            introMinFrames--;
 
         if (greetingAlpha < 0x80)
             guiShow();
@@ -1609,7 +1732,7 @@ void guiIntroLoop(void)
             tFadeDelayEnd = clock() + (sfxGetSoundDuration(SFX_BOOT) - fadeDuration) * (CLOCKS_PER_SEC / 1000);
         }
 
-        if (gInitComplete && clock() >= tFadeDelayEnd)
+        if (gInitComplete && introMinFrames <= 0 && clock() >= tFadeDelayEnd)
             greetingAlpha -= 2;
 
         if (greetingAlpha <= 0)

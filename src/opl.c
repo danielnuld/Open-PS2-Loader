@@ -1646,6 +1646,10 @@ static void moduleCleanup(opl_io_module_t *mod, int exception, int modeSelected)
 
 void deinit(int exception, int modeSelected)
 {
+    // Show launching game logo + spinner cleanly before tearing down GUI/GS
+    if (modeSelected != -1)
+        guiShowGameLaunchSplash();
+
     // block all io ops, wait for the ones still running to finish
     ioBlockOps(1);
     guiExecDeferredOps();
